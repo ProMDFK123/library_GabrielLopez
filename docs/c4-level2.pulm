@@ -1,0 +1,26 @@
+@startuml
+!include [https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml](https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml)
+
+LAYOUT_WITH_LEGEND()
+
+title Level 2: Container Diagram - Project Library (Current)
+
+Person(librarian, "Librarian", "Opens the web UI.")
+Person(operator, "Operator", "Runs the CLI client.")
+
+System_Boundary(jvm, "Library JVM Process") {
+  Container(static_ui, "Static Web UI", "HTML, Bulma, JS", "Served from classpath /public.")
+  Container(rest_api, "Javalin REST Server", "Java 21, Javalin 7", "Exposes REST endpoints on port 7070.")
+  Container(grpc_srv, "gRPC Member Server", "Java 21, gRPC Netty", "Exposes member RPC on port 50051.")
+}
+
+ContainerDb(sqlite_db, "SQLite Database", "SQLite / ORMLite", "Stores books, members, loans, and reservations.")
+Container(member_cli, "MemberClientApp", "Java 21, gRPC Client", "CLI client for member lookups.")
+
+Rel(librarian, static_ui, "Loads UI", "HTTP")
+Rel(static_ui, rest_api, "Calls REST API", "HTTP and JSON")
+Rel(rest_api, sqlite_db, "Reads and writes", "JDBC / SQLite")
+Rel(grpc_srv, sqlite_db, "Reads and writes", "JDBC / SQLite")
+Rel(operator, member_cli, "Executes", "CLI")
+Rel(member_cli, grpc_srv, "Queries members", "gRPC and protobuf")
+@enduml

@@ -1,0 +1,51 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Level 3: Component Diagram - Library JVM Process (Current)
+
+Container_Boundary(jvm_core, "Library JVM Process") {
+  Component(controllers, "REST Controllers", "Javalin handlers", "Book, Loan, Member, and Reservation routes.")
+  Component(grpc_server, "GrpcServer", "gRPC Netty server", "Hosts the gRPC server lifecycle.")
+  Component(grpc_adapter, "MemberGrpcService", "gRPC adapter", "Exposes member RPC operations.")
+  Component(book_svc, "BookService", "Service", "Manages book catalog rules.")
+  Component(member_svc, "MemberService", "Service", "Manages member operations.")
+  Component(loan_svc, "LoanService", "Service", "Handles loans, returns, and overdue fees.")
+  Component(res_svc, "ReservationService", "Service", "Handles reservations and fulfillment.")
+  Component(loan_policy, "LoanPolicy", "Domain policy", "Validates loan rules and fees.")
+  Component(base_dao, "BaseDao", "ORMLite base DAO", "Shared DAO behavior.")
+  Component(book_dao, "BookDao", "ORMLite DAO", "Persists books.")
+  Component(member_dao, "MemberDao", "ORMLite DAO", "Persists members.")
+  Component(loan_dao, "LoanDao", "ORMLite DAO", "Persists loans.")
+  Component(res_dao, "ReservationDao", "ORMLite DAO", "Persists reservations.")
+  Component(db_access, "Database", "SQLite / JDBC", "Opens connectionSource and seeds data.")
+  Component(date_conv, "LocalDatePersistence", "Type converter", "Maps LocalDate values for SQLite.")
+}
+
+ContainerDb(sqlite_db, "SQLite Database", "SQLite", "database.db")
+
+Rel(controllers, book_svc, "Calls", "In-process")
+Rel(controllers, member_svc, "Calls", "In-process")
+Rel(controllers, loan_svc, "Calls", "In-process")
+Rel(controllers, res_svc, "Calls", "In-process")
+Rel(grpc_server, grpc_adapter, "Registers", "In-process")
+Rel(grpc_adapter, member_svc, "Calls", "In-process")
+Rel(loan_svc, loan_policy, "Applies", "In-process")
+Rel(book_svc, book_dao, "Uses", "DAO")
+Rel(member_svc, member_dao, "Uses", "DAO")
+Rel(loan_svc, loan_dao, "Uses", "DAO")
+Rel(loan_svc, member_dao, "Reads members", "DAO")
+Rel(loan_svc, book_svc, "Checks books", "Service")
+Rel(res_svc, res_dao, "Uses", "DAO")
+Rel(res_svc, member_dao, "Reads members", "DAO")
+Rel(res_svc, loan_dao, "Reads loans", "DAO")
+Rel(res_svc, book_svc, "Checks books", "Service")
+Rel(book_dao, base_dao, "Extends", "Java")
+Rel(member_dao, base_dao, "Extends", "Java")
+Rel(loan_dao, base_dao, "Extends", "Java")
+Rel(res_dao, base_dao, "Extends", "Java")
+Rel(base_dao, db_access, "Uses", "JDBC")
+Rel(db_access, date_conv, "Uses", "JDBC")
+Rel(db_access, sqlite_db, "Reads and writes", "SQLite file")
+@enduml
