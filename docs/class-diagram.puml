@@ -1,4 +1,3 @@
-
 @startuml
 ' Library monolith — Stage 3: gRPC Member Service
 ' Layered: controller -> service -> dao -> model.
@@ -27,8 +26,8 @@ skinparam package<<db>> {
   BorderColor #7B1FA2
 }
 skinparam package<<grpc>> {
-  BackgroundColor #E0F2F1
-  BorderColor #00897B
+  BackgroundColor #E0F7FA
+  BorderColor #00838F
 }
 
 hide stereotype
@@ -97,6 +96,7 @@ package "service" <<service>> {
     + register(Member) : Member
     + findById(int) : Member
     + findAll() : List<Member>
+    + search(String) : List<Member>
   }
 
   class ReservationService {
@@ -125,51 +125,37 @@ package "service" <<service>> {
 ' ==================================================
 
 package "grpc" <<grpc>> {
-
-  class GrpcServer {
-    - int port
-    - Server server
-    + GrpcServer(int)
-    + start(MemberGrpcService) : void
-    + stop() : void
-    + awaitTermination() : void
-  }
-
   class MemberGrpcService {
+    + {static} HOST : String
+    + {static} PORT : int
     - MemberService memberService
-    + MemberGrpcService(MemberService)
-    + getMember(GetMemberRequest, StreamObserver) : void
-    + listMembers(ListMembersRequest, StreamObserver) : void
-    + createMember(CreateMemberRequest, StreamObserver) : void
-    - toResponse(Member) : MemberResponse
+    + registerMember(RegisterMemberRequest, StreamObserver<MemberMessage>) : void
+    + listMembers(ListMembersRequest, StreamObserver<ListMembersReply>) : void
+    + getMember(GetMemberRequest, StreamObserver<MemberMessage>) : void
+    + searchMembers(SearchMembersRequest, StreamObserver<ListMembersReply>) : void
   }
 
-  class MemberServiceImplBase <<generated>> {
-    + getMember(GetMemberRequest, StreamObserver) : void
-    + listMembers(ListMembersRequest, StreamObserver) : void
-    + createMember(CreateMemberRequest, StreamObserver) : void
+  class MemberClient {
+    - ManagedChannel channel
+    - MemberServiceBlockingStub stub
+    + MemberClient(String, int)
+    + MemberClient(ManagedChannel)
+    + register(Member) : Member
+    + findAll() : List<Member>
+    + findById(int) : Member
+    + search(String) : List<Member>
+    + close() : void
   }
 
-  class GetMemberRequest <<protobuf>> {
-    - int id
+  class MemberClientApp {
+    + {static} main(String[]) : void
   }
 
-  class ListMembersRequest <<protobuf>>
-
-  class CreateMemberRequest <<protobuf>> {
-    - String name
-    - String email
-  }
-
-  class MemberResponse <<protobuf>> {
-    - int id
-    - String name
-    - String email
-  }
-
-  class ListMembersResponse <<protobuf>> {
-    - List<MemberResponse> members
-  }
+  abstract class MemberServiceImplBase <<generated>>
+  class MemberServiceBlockingStub <<generated>>
+  note "Both classes are generated from member.proto." as GeneratedNote
+  GeneratedNote .. MemberServiceImplBase
+  GeneratedNote .. MemberServiceBlockingStub
 }
 
 ' ==================================================
@@ -188,7 +174,11 @@ package "dao" <<dao>> {
   }
 
   class BookDao
-  class MemberDao
+
+  class MemberDao {
+    + findByNameContaining(String) : List<Member>
+  }
+
   class LoanDao
   class ReservationDao
 }
@@ -277,21 +267,17 @@ ReservationService "1" --> "1" LoanDao
 ReservationService "1" --> "1" BookService
 
 ' ==================================================
-' GRPC -> SERVICE / GRPC SERVER
+' GRPC RELATIONSHIPS
 ' ==================================================
 
-GrpcServer "1" --> "1" MemberGrpcService
-MemberGrpcService "1" --> "1" MemberService
 MemberGrpcService --|> MemberServiceImplBase
-
-' gRPC request and response types
-MemberGrpcService ..> GetMemberRequest
-MemberGrpcService ..> ListMembersRequest
-MemberGrpcService ..> CreateMemberRequest
-MemberGrpcService ..> MemberResponse
-MemberGrpcService ..> ListMembersResponse
-
-ListMembersResponse "1" o-- "0..*" MemberResponse
+MemberGrpcService "1" --> "1" MemberService
+MemberGrpcService ..> Member
+MemberGrpcService ..> NotFoundException
+MemberClientApp "1" --> "1" MemberClient
+MemberClient ..> MemberServiceBlockingStub
+MemberClient ..> Member
+MemberClient ..> NotFoundException
 
 ' ==================================================
 ' DAO INHERITANCE
@@ -328,8 +314,5 @@ Reservation "0..*" --> "1" Book
 
 Loan ..> LocalDatePersister
 Reservation ..> LocalDatePersister
-
-' gRPC response represents the Member model
-MemberResponse ..> Member : maps to
 
 @enduml

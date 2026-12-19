@@ -1,139 +1,92 @@
-
 /*
  * Copyright (c) 2026. Arquitectura de Sistemas, DISC, UCN, Antofagasta.
  */
+
 package cl.ucn.disc.arqsist.library.grpc;
 
 import cl.ucn.disc.arqsist.library.model.Member;
+import cl.ucn.disc.arqsist.library.service.MemberService;
 import cl.ucn.disc.arqsist.library.service.NotFoundException;
 import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 
-/**
- * Implements the gRPC operations for member management.
- */
-public final class MemberGrpcService
-        extends MemberServiceGrpc.MemberServiceImplBase {
+import java.util.List;
 
-    /** Application service used to manage members. */
-    private final cl.ucn.disc.arqsist.library.service.MemberService memberService;
+public final class MemberGrpcService extends MemberServiceGrpc.MemberServiceImplBase {
 
-    /**
-     * Creates the gRPC member service.
-     *
-     * @param memberService application service for member operations
-     */
-    public MemberGrpcService(
-            cl.ucn.disc.arqsist.library.service.MemberService memberService) {
+    public static final String HOST = "127.0.0.1";
+    public static final int PORT = 50051;
+
+    private final MemberService memberService;
+
+    public MemberGrpcService(MemberService memberService) {
         this.memberService = memberService;
     }
 
-    /**
-     * Retrieves a member by identifier.
-     *
-     * @param request request containing the member ID
-     * @param responseObserver observer receiving the result
-     */
     @Override
-    public void getMember(
-            GetMemberRequest request,
-            StreamObserver<MemberResponse> responseObserver) {
-
+    public void registerMember(RegisterMemberRequest request, StreamObserver<MemberMessage> observer) {
         try {
-            Member member = memberService.findById(request.getId());
-
-            responseObserver.onNext(toResponse(member));
-            responseObserver.onCompleted();
-
-        } catch (NotFoundException e) {
-            responseObserver.onError(
-                    Status.NOT_FOUND
-                            .withDescription(e.getMessage())
-                            .asRuntimeException());
-
-        } catch (IllegalArgumentException e) {
-            responseObserver.onError(
-                    Status.INVALID_ARGUMENT
-                            .withDescription(e.getMessage())
-                            .asRuntimeException());
-        }
-    }
-
-    /**
-     * Retrieves all registered members.
-     *
-     * @param request empty list request
-     * @param responseObserver observer receiving the result
-     */
-    @Override
-    public void listMembers(
-            ListMembersRequest request,
-            StreamObserver<ListMembersResponse> responseObserver) {
-
-        try {
-            ListMembersResponse.Builder response =
-                    ListMembersResponse.newBuilder();
-
-            for (Member member : memberService.findAll()) {
-                response.addMembers(toResponse(member));
-            }
-
-            responseObserver.onNext(response.build());
-            responseObserver.onCompleted();
-
+            Member member = memberService.register(new Member(request.getName(), request.getEmail()));
+            observer.onNext(toMessage(member));
+            observer.onCompleted();
         } catch (RuntimeException e) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Unable to retrieve members")
-                            .withCause(e)
-                            .asRuntimeException());
+            observer.onError(toError(e));
         }
     }
 
-    /**
-     * Registers a new member.
-     *
-     * @param request request containing member information
-     * @param responseObserver observer receiving the created member
-     */
     @Override
-    public void createMember(
-            CreateMemberRequest request,
-            StreamObserver<MemberResponse> responseObserver) {
-
+    public void listMembers(ListMembersRequest request, StreamObserver<ListMembersReply> observer) {
         try {
-            Member member = new Member(
-                    request.getName(),
-                    request.getEmail());
-
-            Member created = memberService.register(member);
-
-            responseObserver.onNext(toResponse(created));
-            responseObserver.onCompleted();
-
-        } catch (IllegalArgumentException e) {
-            responseObserver.onError(
-                    Status.INVALID_ARGUMENT
-                            .withDescription(e.getMessage())
-                            .asRuntimeException());
-
+            List<MemberMessage> members = memberService.findAll().stream()
+                    .map(MemberGrpcService::toMessage)
+                    .toList();
+            observer.onNext(ListMembersReply.newBuilder().addAllMembers(members).build());
+            observer.onCompleted();
         } catch (RuntimeException e) {
-            responseObserver.onError(
-                    Status.INTERNAL
-                            .withDescription("Unable to create member")
-                            .withCause(e)
-                            .asRuntimeException());
+            observer.onError(toError(e));
         }
     }
 
-    /**
-     * Converts a domain member into a gRPC response.
-     *
-     * @param member member to convert
-     * @return gRPC representation of the member
-     */
-    private MemberResponse toResponse(Member member) {
-        return MemberResponse.newBuilder()
+    @Override
+    public void getMember(GetMemberRequest request, StreamObserver<MemberMessage> observer) {
+        try {
+            observer.onNext(toMessage(memberService.findById(request.getId())));
+            observer.onCompleted();
+        } catch (RuntimeException e) {
+            observer.onError(toError(e));
+        }
+    }
+
+    @Override
+    public void searchMembers(SearchMembersRequest request, StreamObserver<ListMembersReply> observer) {
+        try {
+            List<MemberMessage> members = memberService.search(request.getQuery()).stream()
+                    .map(MemberGrpcService::toMessage)
+                    .toList();
+            observer.onNext(ListMembersReply.newBuilder().addAllMembers(members).build());
+            observer.onCompleted();
+        } catch (RuntimeException e) {
+            observer.onError(toError(e));
+        }
+    }
+
+    private static StatusRuntimeException toError(RuntimeException e) {
+        final Status status;
+        if (e instanceof NotFoundException) {
+            status = Status.NOT_FOUND;
+        } else if (e instanceof IllegalArgumentException) {
+            status = Status.INVALID_ARGUMENT;
+        } else if (e instanceof IllegalStateException) {
+            status = Status.FAILED_PRECONDITION;
+        } else {
+            status = Status.INTERNAL;
+        }
+        return status.withDescription(e.getMessage()).withCause(e).asRuntimeException();
+    }
+
+    private static MemberMessage toMessage(Member member) {
+        return MemberMessage.newBuilder()
                 .setId(member.getId())
                 .setName(member.getName())
                 .setEmail(member.getEmail())

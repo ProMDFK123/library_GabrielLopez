@@ -1,36 +1,38 @@
-
 syntax = "proto3";
 
-package library;
+package library.member.v1;
 
-option java_multiple_files = true;
 option java_package = "cl.ucn.disc.arqsist.library.grpc";
-option java_outer_classname = "MemberProto";
+option java_multiple_files = true;
 
 service MemberService {
-  rpc GetMember (GetMemberRequest) returns (MemberResponse);
-  rpc ListMembers (ListMembersRequest) returns (ListMembersResponse);
-  rpc CreateMember (CreateMemberRequest) returns (MemberResponse);
+  rpc RegisterMember (RegisterMemberRequest) returns (MemberMessage);
+  rpc ListMembers (ListMembersRequest) returns (ListMembersReply);
+  rpc GetMember (GetMemberRequest) returns (MemberMessage);
+  rpc SearchMembers (SearchMembersRequest) returns (ListMembersReply);
+}
+
+message MemberMessage {
+  int32 id = 1;
+  string name = 2;
+  string email = 3;
+}
+
+message RegisterMemberRequest {
+  string name = 1;
+  string email = 2;
+}
+
+message ListMembersRequest {}
+
+message ListMembersReply {
+  repeated MemberMessage members = 1;
 }
 
 message GetMemberRequest {
   int32 id = 1;
 }
 
-message ListMembersRequest {
-}
-
-message CreateMemberRequest {
-  string name = 1;
-  string email = 2;
-}
-
-message MemberResponse {
-  int32 id = 1;
-  string name = 2;
-  string email = 3;
-}
-
-message ListMembersResponse {
-  repeated MemberResponse members = 1;
+message SearchMembersRequest {
+  string query = 1;
 }
