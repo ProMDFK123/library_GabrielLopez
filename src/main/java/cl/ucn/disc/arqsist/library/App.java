@@ -55,7 +55,9 @@ public final class App {
     public static void main(String[] args) throws Exception {
 
         log.info("creating the database");
-        Database db = new Database("jdbc:sqlite:database.db");
+        String jdbcUrl = System.getenv().getOrDefault("DB_URL", "jdbc:sqlite:database.db");
+        log.info("database URL: {}", jdbcUrl);
+        Database db = new Database(jdbcUrl);
 
         log.info("seeding the database if empty");
         db.seedIfEmpty();
@@ -74,7 +76,6 @@ public final class App {
         ReservationService reservationService =
                 new ReservationService(reservationDao, memberDao, loanDao, bookService, clock);
 
-        // ----- gRPC server (Stage 3) -----
         log.info("starting the member gRPC server on {}:{}", MemberGrpcService.HOST, MemberGrpcService.PORT);
         Server memberServer = NettyServerBuilder
                 .forAddress(new InetSocketAddress(MemberGrpcService.HOST, MemberGrpcService.PORT))
