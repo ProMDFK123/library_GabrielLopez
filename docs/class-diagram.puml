@@ -1,5 +1,5 @@
 @startuml
-' Library monolith — Stage 3: gRPC Member Service
+' Library monolith — Stage 4: REST performance (pagination)
 ' Layered: controller -> service -> dao -> model.
 ' gRPC provides an additional interface to MemberService.
 
@@ -29,18 +29,19 @@ skinparam package<<grpc>> {
   BackgroundColor #E0F7FA
   BorderColor #00838F
 }
+skinparam package<<bench>> {
+  BackgroundColor #FFF3E0
+  BorderColor #EF6C00
+}
 
 hide stereotype
-
-' ==================================================
-' CONTROLLERS
-' ==================================================
 
 package "controller" <<controller>> {
   class BookController {
     - BookService service
     + BookController(BookService)
     + register(JavalinConfig) : void
+    - {static} intParam(Context, String, int) : int
   }
 
   class LoanController {
@@ -62,14 +63,11 @@ package "controller" <<controller>> {
   }
 }
 
-' ==================================================
-' SERVICES
-' ==================================================
-
 package "service" <<service>> {
   class BookService {
     - BookDao dao
     + listAll() : List<Book>
+    + listPage(int, int) : Page<Book>
     + findById(int) : Book
     + create(Book) : Book
     + borrow(int) : void
@@ -120,10 +118,6 @@ package "service" <<service>> {
   class NotFoundException extends RuntimeException
 }
 
-' ==================================================
-' GRPC
-' ==================================================
-
 package "grpc" <<grpc>> {
   class MemberGrpcService {
     + {static} HOST : String
@@ -158,9 +152,11 @@ package "grpc" <<grpc>> {
   GeneratedNote .. MemberServiceBlockingStub
 }
 
-' ==================================================
-' DAO
-' ==================================================
+package "bench" <<bench>> {
+  class BenchmarkSeed {
+    + {static} main(String[]) : void
+  }
+}
 
 package "dao" <<dao>> {
   abstract class BaseDao<T> {
@@ -173,7 +169,10 @@ package "dao" <<dao>> {
     + transaction(Callable<R>) : R
   }
 
-  class BookDao
+  class BookDao {
+    + listPage(long, int) : List<Book>
+    + count() : long
+  }
 
   class MemberDao {
     + findByNameContaining(String) : List<Member>
@@ -182,10 +181,6 @@ package "dao" <<dao>> {
   class LoanDao
   class ReservationDao
 }
-
-' ==================================================
-' MODEL
-' ==================================================
 
 package "model" <<model>> {
   class Book {
@@ -221,11 +216,14 @@ package "model" <<model>> {
     - LocalDate reservedAt
     - boolean fulfilled
   }
-}
 
-' ==================================================
-' DATABASE
-' ==================================================
+  class Page<T> {
+    + List<T> items
+    + int page
+    + int size
+    + long total
+  }
+}
 
 package "db" <<db>> {
   class LocalDatePersister {
@@ -240,20 +238,13 @@ package "db" <<db>> {
   }
 }
 
-' ==================================================
-' CONTROLLER -> SERVICE
-' ==================================================
-
 BookController "1" --> "1" BookService
 LoanController "1" --> "1" LoanService
 MemberController "1" --> "1" MemberService
 ReservationController "1" --> "1" ReservationService
 
-' ==================================================
-' SERVICE -> DAO / SERVICE
-' ==================================================
-
 BookService "1" --> "1" BookDao
+BookService ..> Page
 
 LoanService "1" --> "1" LoanDao
 LoanService "1" --> "1" MemberDao
@@ -266,10 +257,6 @@ ReservationService "1" --> "1" MemberDao
 ReservationService "1" --> "1" LoanDao
 ReservationService "1" --> "1" BookService
 
-' ==================================================
-' GRPC RELATIONSHIPS
-' ==================================================
-
 MemberGrpcService --|> MemberServiceImplBase
 MemberGrpcService "1" --> "1" MemberService
 MemberGrpcService ..> Member
@@ -279,18 +266,16 @@ MemberClient ..> MemberServiceBlockingStub
 MemberClient ..> Member
 MemberClient ..> NotFoundException
 
-' ==================================================
-' DAO INHERITANCE
-' ==================================================
+BenchmarkSeed ..> BookDao
+BenchmarkSeed ..> MemberDao
+BenchmarkSeed ..> LoanDao
+BenchmarkSeed ..> ReservationDao
+BenchmarkSeed ..> Database
 
 BookDao --|> BaseDao
 MemberDao --|> BaseDao
 LoanDao --|> BaseDao
 ReservationDao --|> BaseDao
-
-' ==================================================
-' DAO -> MODEL / DATABASE
-' ==================================================
 
 BookDao "1" --> "0..*" Book
 MemberDao "1" --> "0..*" Member
@@ -302,10 +287,6 @@ MemberDao "1" ..> "1" Database
 LoanDao "1" ..> "1" Database
 ReservationDao "1" ..> "1" Database
 
-' ==================================================
-' MODEL RELATIONSHIPS
-' ==================================================
-
 Loan "0..*" --> "1" Member
 Loan "0..*" --> "1" Book
 
@@ -314,5 +295,7 @@ Reservation "0..*" --> "1" Book
 
 Loan ..> LocalDatePersister
 Reservation ..> LocalDatePersister
+
+Page o--> Book : items
 
 @enduml
