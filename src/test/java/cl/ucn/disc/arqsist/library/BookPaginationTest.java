@@ -26,7 +26,8 @@ final class BookPaginationTest {
         BookDao bookDao = new BookDao(db.connectionSource());
         service = new BookService(bookDao);
         for (int i = 1; i <= 25; i++) {
-            service.create(new Book("Book " + i, "Author " + i, String.format("%013d", i), 3));
+            service.create(new Book("Book " + i, "Author " + i, String
+                    .format("%013d", i), 3));
         }
     }
 
